@@ -1,0 +1,104 @@
+From: rysas <rysas@mail.naimad.dev>
+Subject: [PATCH] d3d8: Add d3d8.allowD3D9Features
+
+D3D8 rejects formats that only exist in D3D9, such as INTZ, and pixel
+shaders above 1.4. DXVK-Sarek's D3D9 side supports both, and FFXI
+addons use them for readable depth and SM2/SM3 pixel shaders. With
+d3d8.allowD3D9Features, D3D8 resource and pixel shader creation accept
+them. Format queries still report D3D9-only formats as unavailable.
+On by default in dxvk-sarek-lumoria.
+---
+diff --git a/dxvk.conf b/dxvk.conf
+index d24b6cbd..d4ec068d 100644
+--- a/dxvk.conf
++++ b/dxvk.conf
+@@ -967,4 +967,17 @@
+ 
+ 
++# Allow D3D9 features in D3D8
++#
++# D3D8 rejects formats that only exist in D3D9, such as INTZ, and pixel
++# shaders above 1.4. When enabled, D3D8 resource and pixel shader creation
++# accepts them, which lets D3D8 game addons use readable depth and SM2/SM3
++# pixel shaders. Format queries still report D3D9-only formats as unavailable.
++#
++# Supported values:
++# - True/False
++
++# d3d8.allowD3D9Features = True
++
++
+ # Multi threaded device protection
+ #
+diff --git a/src/d3d8/d3d8_device.h b/src/d3d8/d3d8_device.h
+index 92159ed4..6cfae0ae 100644
+--- a/src/d3d8/d3d8_device.h
++++ b/src/d3d8/d3d8_device.h
+@@ -359,4 +359,8 @@ namespace dxvk {
+     HRESULT STDMETHODCALLTYPE DeletePatch(UINT Handle);
+ 
++    bool isD3D9ExclusiveFormat(D3DFORMAT Format) const {
++      return !m_d3d8Options.allowD3D9Features && dxvk::isD3D9ExclusiveFormat(Format);
++    }
++
+     const D3D8Options* GetOptions() const {
+       return &m_d3d8Options;
+diff --git a/src/d3d8/d3d8_options.cpp b/src/d3d8/d3d8_options.cpp
+index 9c0bae0a..c0ef0b70 100644
+--- a/src/d3d8/d3d8_options.cpp
++++ b/src/d3d8/d3d8_options.cpp
+@@ -63,4 +63,5 @@ namespace dxvk {
+     this->shadowPerspectiveDivide = config.getOption<bool>       ("d3d8.shadowPerspectiveDivide", false);
+     this->textureUAFGuard         = config.getOption<bool>       ("d3d8.textureUAFGuard",         false);
++    this->allowD3D9Features       = config.getOption<bool>       ("d3d8.allowD3D9Features",       true);
+ 
+     parseVsDecl(forceVsDeclStr);
+diff --git a/src/d3d8/d3d8_options.h b/src/d3d8/d3d8_options.h
+index a3778985..dedee97e 100644
+--- a/src/d3d8/d3d8_options.h
++++ b/src/d3d8/d3d8_options.h
+@@ -36,4 +36,7 @@ namespace dxvk {
+     bool textureUAFGuard;
+ 
++    /// Allow D3D9-only formats and pixel shader models on D3D8 resource and shader creation.
++    bool allowD3D9Features;
++
+   };
+ 
+diff --git a/src/d3d9/d3d9_device.cpp b/src/d3d9/d3d9_device.cpp
+index bda894fa..035bfcdd 100644
+--- a/src/d3d9/d3d9_device.cpp
++++ b/src/d3d9/d3d9_device.cpp
+@@ -3385,6 +3385,8 @@ namespace dxvk {
+     const uint32_t minorVersion = D3DSHADER_VERSION_MINOR(pFunction[0]);
+ 
+-    const uint32_t shaderModelPS = m_d3dCompatibility.test(D3DCompatibility::D3D8) ? std::min(1u, m_d3d9Options.shaderModel)
+-                                                                                   : m_d3d9Options.shaderModel;
++    const bool d3d8ShaderModels = m_d3dCompatibility.test(D3DCompatibility::D3D8)
++                               && !m_d3d9Options.d3d8AllowD3D9ShaderModels;
++    const uint32_t shaderModelPS = d3d8ShaderModels ? std::min(1u, m_d3d9Options.shaderModel)
++                                                    : m_d3d9Options.shaderModel;
+     if (unlikely(majorVersion > shaderModelPS
+               || (majorVersion == 1 && minorVersion > 4)
+diff --git a/src/d3d9/d3d9_options.cpp b/src/d3d9/d3d9_options.cpp
+index 3377d0f7..a15c6bcf 100644
+--- a/src/d3d9/d3d9_options.cpp
++++ b/src/d3d9/d3d9_options.cpp
+@@ -50,4 +50,5 @@ namespace dxvk {
+     this->presentInterval               = config.getOption<int32_t>     ("d3d9.presentInterval",               -1);
+     this->shaderModel                   = config.getOption<int32_t>     ("d3d9.shaderModel",                   3u);
++    this->d3d8AllowD3D9ShaderModels     = config.getOption<bool>        ("d3d8.allowD3D9Features",             true);
+     this->evictManagedOnUnlock          = config.getOption<bool>        ("d3d9.evictManagedOnUnlock",          false);
+     this->dpiAware                      = config.getOption<bool>        ("d3d9.dpiAware",                      true);
+diff --git a/src/d3d9/d3d9_options.h b/src/d3d9/d3d9_options.h
+index 194e5130..f7f2ed41 100644
+--- a/src/d3d9/d3d9_options.h
++++ b/src/d3d9/d3d9_options.h
+@@ -50,4 +50,7 @@ namespace dxvk {
+     uint32_t shaderModel;
+ 
++    /// Accept D3D9 pixel shader models from D3D8 applications (d3d8.allowD3D9Features).
++    bool d3d8AllowD3D9ShaderModels;
++
+     /// Whether or not managed resources should stay in memory until unlock, or until manually evicted.
+     bool evictManagedOnUnlock;

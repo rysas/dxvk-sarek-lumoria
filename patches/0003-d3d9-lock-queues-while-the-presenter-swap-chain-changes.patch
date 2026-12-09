@@ -1,0 +1,68 @@
+From: rysas <rysas@mail.naimad.dev>
+Subject: [PATCH] d3d9: Lock the device queues while the presenter's swap chain changes
+
+Vulkan layers can use the device queues inside vkCreateSwapchainKHR and
+vkDestroySwapchainKHR. ReShade waits for the queue to go idle and submits
+its own command buffers there without holding any lock DXVK knows about,
+while DXVK's submission thread can still be submitting to the same queue.
+That breaks VkQueue external synchronization, and on winevulkan with
+NVIDIA the queue sometimes never goes idle again, freezing the game on a
+window resize or fullscreen switch.
+
+Hold the submission lock wherever the D3D9 swap chain creates, recreates
+or releases its presenter, so the submission thread is parked while a
+layer touches the queues.
+---
+diff --git a/src/d3d9/d3d9_swapchain.cpp b/src/d3d9/d3d9_swapchain.cpp
+index 792cc02f..8f289e4a 100644
+--- a/src/d3d9/d3d9_swapchain.cpp
++++ b/src/d3d9/d3d9_swapchain.cpp
+@@ -231,6 +231,10 @@ namespace dxvk {
+ 
+     m_device->waitForSubmission(&m_presentStatus);
+     m_device->waitForIdle();
++
++    m_device->lockSubmission();
++    m_presenter = nullptr;
++    m_device->unlockSubmission();
+   }
+ 
+ 
+@@ -785,7 +789,9 @@ namespace dxvk {
+       hWindow = m_parent->GetWindow();
+ 
+     if (m_presentParams.hDeviceWindow == hWindow) {
++      m_device->lockSubmission();
+       m_presenter = nullptr;
++      m_device->unlockSubmission();
+ 
+       m_device->waitForSubmission(&m_presentStatus);
+       m_device->waitForIdle();
+@@ -967,7 +973,12 @@ namespace dxvk {
+     presenterDesc.numPresentModes = PickPresentModes(Vsync, presenterDesc.presentModes);
+     presenterDesc.fullScreenExclusive = PickFullscreenMode();
+ 
+-    if (m_presenter->recreateSwapChain(presenterDesc) != VK_SUCCESS)
++    // Layers such as ReShade may use the device queues while the swap chain is replaced
++    m_device->lockSubmission();
++    VkResult status = m_presenter->recreateSwapChain(presenterDesc);
++    m_device->unlockSubmission();
++
++    if (status != VK_SUCCESS)
+       throw DxvkError("D3D9SwapChainEx: Failed to recreate swap chain");
+ 
+     CreateRenderTargetViews();
+@@ -995,11 +1006,13 @@ namespace dxvk {
+     presenterDesc.numPresentModes = PickPresentModes(false, presenterDesc.presentModes);
+     presenterDesc.fullScreenExclusive = PickFullscreenMode();
+ 
++    m_device->lockSubmission();
+     m_presenter = new vk::Presenter(m_window,
+       m_device->adapter()->vki(),
+       m_device->vkd(),
+       presenterDevice,
+       presenterDesc);
++    m_device->unlockSubmission();
+ 
+     CreateRenderTargetViews();
+   }
