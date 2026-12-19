@@ -9,10 +9,10 @@ them. Format queries still report D3D9-only formats as unavailable.
 On by default in dxvk-sarek-lumoria.
 ---
 diff --git a/dxvk.conf b/dxvk.conf
-index d24b6cbd..d4ec068d 100644
+index e8638a7a..4d38be2f 100644
 --- a/dxvk.conf
 +++ b/dxvk.conf
-@@ -967,4 +967,17 @@
+@@ -958,4 +958,17 @@
  
  
 +# Allow D3D9 features in D3D8
@@ -28,36 +28,36 @@ index d24b6cbd..d4ec068d 100644
 +# d3d8.allowD3D9Features = True
 +
 +
- # Multi threaded device protection
+ # Reporting support for the 3dfx Glide API
  #
 diff --git a/src/d3d8/d3d8_device.h b/src/d3d8/d3d8_device.h
-index 92159ed4..6cfae0ae 100644
+index a917c500..2dc7ea87 100644
 --- a/src/d3d8/d3d8_device.h
 +++ b/src/d3d8/d3d8_device.h
-@@ -359,4 +359,8 @@ namespace dxvk {
+@@ -360,4 +360,8 @@ namespace dxvk {
      HRESULT STDMETHODCALLTYPE DeletePatch(UINT Handle);
  
-+    bool isD3D9ExclusiveFormat(D3DFORMAT Format) const {
-+      return !m_d3d8Options.allowD3D9Features && dxvk::isD3D9ExclusiveFormat(Format);
++    bool IsD3D9ExclusiveFormat(D3DFORMAT Format) const {
++      return !m_d3d8Options.allowD3D9Features && dxvk::IsD3D9ExclusiveFormat(Format);
 +    }
 +
      const D3D8Options* GetOptions() const {
        return &m_d3d8Options;
 diff --git a/src/d3d8/d3d8_options.cpp b/src/d3d8/d3d8_options.cpp
-index 9c0bae0a..c0ef0b70 100644
+index a82a83d0..52f8b0f6 100644
 --- a/src/d3d8/d3d8_options.cpp
 +++ b/src/d3d8/d3d8_options.cpp
-@@ -63,4 +63,5 @@ namespace dxvk {
+@@ -62,4 +62,5 @@ namespace dxvk {
      this->shadowPerspectiveDivide = config.getOption<bool>       ("d3d8.shadowPerspectiveDivide", false);
      this->textureUAFGuard         = config.getOption<bool>       ("d3d8.textureUAFGuard",         false);
 +    this->allowD3D9Features       = config.getOption<bool>       ("d3d8.allowD3D9Features",       true);
  
      parseVsDecl(forceVsDeclStr);
 diff --git a/src/d3d8/d3d8_options.h b/src/d3d8/d3d8_options.h
-index a3778985..dedee97e 100644
+index ff4f6445..f04be25f 100644
 --- a/src/d3d8/d3d8_options.h
 +++ b/src/d3d8/d3d8_options.h
-@@ -36,4 +36,7 @@ namespace dxvk {
+@@ -34,4 +34,7 @@ namespace dxvk {
      bool textureUAFGuard;
  
 +    /// Allow D3D9-only formats and pixel shader models on D3D8 resource and shader creation.
@@ -66,7 +66,7 @@ index a3778985..dedee97e 100644
    };
  
 diff --git a/src/d3d9/d3d9_device.cpp b/src/d3d9/d3d9_device.cpp
-index bda894fa..035bfcdd 100644
+index 84265f79..e47b0eb0 100644
 --- a/src/d3d9/d3d9_device.cpp
 +++ b/src/d3d9/d3d9_device.cpp
 @@ -3385,6 +3385,8 @@ namespace dxvk {

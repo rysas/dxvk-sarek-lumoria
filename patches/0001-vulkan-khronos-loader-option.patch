@@ -8,17 +8,17 @@ does, and with dxvk.useKhronosLoader let D3D8 and D3D9 use vulkan-1.dll
 first so Windows Vulkan layers such as ReShade load. Off by default.
 ---
 diff --git a/dxvk.conf b/dxvk.conf
-index c1592ad8..d24b6cbd 100644
+index 093a2863..e8638a7a 100644
 --- a/dxvk.conf
 +++ b/dxvk.conf
 @@ -368,4 +368,16 @@
  
  
 +# Load Vulkan through the Khronos loader (vulkan-1.dll) before winevulkan.dll
-+# for D3D8, D3D9 and DDraw. Under Wine this lets Windows Vulkan layers such as
-+# ReShade load. Needs a native vulkan-1.dll with the vulkan-1 DLL override set
-+# to native. DXGI keeps using winevulkan.dll, since the Khronos loader calls
-+# into DXGI to sort adapters.
++# for D3D8, D3D9 and DDraw, including D3D7. Under Wine this lets Windows Vulkan
++# layers such as ReShade load. Needs a native vulkan-1.dll with the vulkan-1
++# DLL override set to native. DXGI keeps using winevulkan.dll, since the
++# Khronos loader calls into DXGI to sort adapters.
 +#
 +# Supported values:
 +# - True/False
@@ -40,7 +40,7 @@ index d197f26d..9c5ae61f 100644
      , m_legacyD3DBridge ( this )
      , m_d3d9Options     ( nullptr, m_instance->config() ) {
 diff --git a/src/dxvk/dxvk_instance.cpp b/src/dxvk/dxvk_instance.cpp
-index b1e2cbd0..7fc64c7b 100644
+index 3746a7fc..ac483de0 100644
 --- a/src/dxvk/dxvk_instance.cpp
 +++ b/src/dxvk/dxvk_instance.cpp
 @@ -12,5 +12,5 @@
@@ -79,13 +79,13 @@ index 66abb74f..73338740 100644
      shrinkNvidiaHvvHeap   = config.getOption<Tristate>("dxvk.shrinkNvidiaHvvHeap",    Tristate::Auto);
      hud                   = config.getOption<std::string>("dxvk.hud", "");
 diff --git a/src/dxvk/dxvk_options.h b/src/dxvk/dxvk_options.h
-index 00a513fd..39cf1687 100644
+index 00a513fd..be7d3dd2 100644
 --- a/src/dxvk/dxvk_options.h
 +++ b/src/dxvk/dxvk_options.h
 @@ -63,4 +63,7 @@ namespace dxvk {
      Tristate useRawSsbo = Tristate::Auto;
  
-+    /// Load Vulkan through vulkan-1.dll before winevulkan.dll for D3D8, D3D9 and DDraw
++    /// Load Vulkan through vulkan-1.dll before winevulkan.dll for D3D8, D3D9 and DDraw, including D3D7
 +    bool useKhronosLoader = false;
 +
      /// Workaround for NVIDIA driver bug 3114283
